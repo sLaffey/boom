@@ -1,0 +1,23 @@
+{
+	"schemaVersion": 1,
+	"id": "boom-gametest",
+	"version": "1.0.0",
+	"name": "Boom Game Tests",
+	"description": "Headless Fabric game tests for the Boom mod.",
+	"authors": [
+		"sLaffey"
+	],
+	"environment": "*",
+	"entrypoints": {
+		"fabric-gametest": [
+			"dev.laffey.boom.gametest.BoomGameTests"
+		]
+	},
+	"depends": {
+		"boom": "*",
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

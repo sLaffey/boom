@@ -1,0 +1,36 @@
+{
+	"schemaVersion": 1,
+	"id": "boom",
+	"version": "${version}",
+	"name": "Boom",
+	"description": "Every entity except players becomes a creeper: it swells, hisses and explodes when a player gets close.",
+	"authors": [
+		"sLaffey"
+	],
+	"contact": {
+		"homepage": "https://github.com/sLaffey/boom",
+		"sources": "https://github.com/sLaffey/boom"
+	},
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"dev.laffey.boom.Boom"
+		],
+		"client": [
+			"dev.laffey.boom.client.BoomClient"
+		]
+	},
+	"mixins": [
+		"boom.mixins.json",
+		{
+			"config": "boom.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
