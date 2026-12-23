@@ -1,6 +1,7 @@
 package dev.laffey.boom.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.laffey.boom.BoomConfig;
 import dev.laffey.boom.BoomLogic;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -72,13 +73,35 @@ public class BoomGameTests {
 		assertBoomDeathMessage(helper, sheep);
 	}
 
-	@GameTest(maxTicks = 120)
+	@GameTest(maxTicks = 140)
 	public void deathMessageNamesDroppedItem(GameTestHelper helper) {
+		BoomConfig.Data config = BoomConfig.get();
+		helper.assertFalse(config.explodeDroppedItems, "掉落物自爆开关应默认关闭");
+
 		ItemEntity item = helper.spawnItem(Items.DIAMOND, new Vec3(2.5D, 120.0D, 2.5D));
 		item.setNoGravity(true);
 		item.setNeverPickUp();
 		item.setUnlimitedLifetime();
-		assertBoomDeathMessage(helper, item);
+		ServerLevel level = helper.getLevel();
+		ServerPlayer victim = spawnSurvivalMockPlayer(helper, item.position().add(1.5D, 0.0D, 0.0D));
+		victim.setNoGravity(true);
+
+		boolean[] enabled = {false};
+		helper.succeedWhen(() -> {
+			if (!enabled[0]) {
+				if (item.tickCount >= 40) {
+					helper.assertFalse(item.isRemoved(), "默认关闭时掉落物不应自爆");
+					helper.assertValueEqual(BoomLogic.fuse(item), 0, "默认关闭时掉落物引信应保持为 0");
+					config.explodeDroppedItems = true;
+					enabled[0] = true;
+				}
+				helper.assertTrue(enabled[0], "等待默认关闭观察阶段结束");
+			}
+
+			helper.assertTrue(item.isRemoved(), "开启掉落物自爆后物品应被引爆并移除");
+			assertBoomDeathMessageContents(helper, level, victim, item);
+			config.explodeDroppedItems = false;
+		});
 	}
 
 	@GameTest(maxTicks = 120)
@@ -86,6 +109,54 @@ public class BoomGameTests {
 		Entity armorStand = helper.spawn(EntityTypes.ARMOR_STAND, new Vec3(2.5D, 150.0D, 2.5D));
 		armorStand.setNoGravity(true);
 		assertBoomDeathMessage(helper, armorStand);
+	}
+
+	@GameTest(maxTicks = 100)
+	public void arrowIsDiscardedWithoutDamage(GameTestHelper helper) {
+		Entity arrow = helper.spawn(EntityTypes.ARROW, new Vec3(2.5D, 180.0D, 2.5D));
+		arrow.setNoGravity(true);
+		arrow.setDeltaMovement(Vec3.ZERO);
+		ServerPlayer player = spawnSurvivalMockPlayer(helper, arrow.position().add(1.5D, 0.0D, 0.0D));
+		player.setNoGravity(true);
+
+		helper.succeedWhen(() -> {
+			helper.assertTrue(arrow.isRemoved(), "箭应在引信结束后被移除");
+			helper.assertValueEqual(arrow.getRemovalReason(), Entity.RemovalReason.DISCARDED,
+					"不会因伤害消失的实体应保持直接 discard");
+		});
+	}
+
+	@GameTest(maxTicks = 120)
+	public void livingEntityExplosionDropsLoot(GameTestHelper helper) {
+		Entity sheep = helper.spawnWithNoFreeWill(EntityTypes.SHEEP, new Vec3(2.5D, 210.0D, 2.5D));
+		sheep.setNoGravity(true);
+		ServerPlayer player = spawnSurvivalMockPlayer(helper, sheep.position().add(2.9D, 0.0D, 0.0D));
+		player.setNoGravity(true);
+
+		boolean[] sawLoot = {false};
+		helper.succeedWhen(() -> {
+			if (BoomLogic.isDying(sheep) && !sawLoot[0]) {
+				sawLoot[0] = !helper.getLevel().getEntitiesOfClass(ItemEntity.class,
+						sheep.getBoundingBox().inflate(4.0D), item -> !item.isRemoved()).isEmpty();
+			}
+
+			helper.assertTrue(sheep.isRemoved(), "羊应在自爆伤害后正常死亡并被移除");
+			helper.assertValueEqual(sheep.getRemovalReason(), Entity.RemovalReason.KILLED,
+					"生物应走正常死亡流程而非直接 discard");
+			helper.assertTrue(sawLoot[0], "生物自爆应掉落战利品");
+		});
+	}
+
+	@GameTest(maxTicks = 20)
+	public void droppedItemsIgnoredByDefaultConfig(GameTestHelper helper) {
+		BoomConfig.Data defaults = new BoomConfig.Data();
+		helper.assertFalse(defaults.explodeDroppedItems, "掉落物自爆开关默认值应为 false");
+
+		ItemEntity item = helper.spawnItem(Items.DIAMOND, new Vec3(2.5D, 240.0D, 2.5D));
+		helper.assertFalse(BoomLogic.canAffect(item, defaults), "默认配置下掉落物不应参与点燃");
+		defaults.explodeDroppedItems = true;
+		helper.assertTrue(BoomLogic.canAffect(item, defaults), "开启开关后掉落物应可参与点燃");
+		helper.succeed();
 	}
 
 	/**
@@ -101,17 +172,21 @@ public class BoomGameTests {
 
 		helper.succeedWhen(() -> {
 			helper.assertTrue(killer.isRemoved(), "实体应已被 boom 引爆并移除");
-
-			// Exactly the damage source the boom explosion builds for itself.
-			DamageSource source = Explosion.getDefaultDamageSource(level, killer);
-			assertNamesKiller(helper, source.getLocalizedDeathMessage(victim), killer);
-
-			DamageSource vanilla = level.damageSources().explosion(null, null);
-			ComponentContents vanillaContents = vanilla.getLocalizedDeathMessage(victim).getContents();
-			helper.assertTrue(vanillaContents instanceof TranslatableContents translatable
-							&& !translatable.getKey().equals(DEATH_KEY),
-					"非 boom 触发的爆炸应保留原版死亡提示");
+			assertBoomDeathMessageContents(helper, level, victim, killer);
 		});
+	}
+
+	private static void assertBoomDeathMessageContents(GameTestHelper helper, ServerLevel level,
+			ServerPlayer victim, Entity killer) {
+		// Exactly the damage source the boom explosion builds for itself.
+		DamageSource source = Explosion.getDefaultDamageSource(level, killer);
+		assertNamesKiller(helper, source.getLocalizedDeathMessage(victim), killer);
+
+		DamageSource vanilla = level.damageSources().explosion(null, null);
+		ComponentContents vanillaContents = vanilla.getLocalizedDeathMessage(victim).getContents();
+		helper.assertTrue(vanillaContents instanceof TranslatableContents translatable
+						&& !translatable.getKey().equals(DEATH_KEY),
+				"非 boom 触发的爆炸应保留原版死亡提示");
 	}
 
 	private static void assertNamesKiller(GameTestHelper helper, Component message, Entity killer) {
