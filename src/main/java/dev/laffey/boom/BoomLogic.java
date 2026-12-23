@@ -4,8 +4,16 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
+import net.minecraft.world.entity.boss.enderdragon.phases.DragonPhaseInstance;
+import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 
 import java.util.Map;
@@ -16,8 +24,11 @@ import java.util.WeakHashMap;
  *
  * <p>The logic never touches velocity, position, AI goals or collision boxes:
  * it only watches the distance to the nearest triggering player, plays the
- * creeper "primed" sound once, counts a fuse and finally creates an explosion
- * and discards the entity.</p>
+ * creeper "primed" sound once, counts a fuse and finally creates an explosion.
+ * When the fuse ends, entities that can be destroyed by damage take the
+ * explosion's center damage (so mobs drop loot and the ender dragon dies
+ * normally); entities that ignore damage are discarded directly so they cannot
+ * explode forever.</p>
  */
 public final class BoomLogic {
 	private static final Map<Entity, Integer> FUSE = new WeakHashMap<>();
@@ -29,7 +40,12 @@ public final class BoomLogic {
 	/** Called once per server tick for every ticking entity. */
 	public static void tick(Entity entity) {
 		BoomConfig.Data config = BoomConfig.get();
-		if (!config.enabled || entity instanceof Player || entity.isRemoved()) {
+		if (!config.enabled) {
+			return;
+		}
+
+		if (entity.isRemoved() || !canAffect(entity, config)) {
+			FUSE.remove(entity);
 			return;
 		}
 
@@ -77,15 +93,53 @@ public final class BoomLogic {
 		}
 	}
 
-	private static boolean explode(Entity entity, ServerLevel level, BoomConfig.Data config) {
+	private static void explode(Entity entity, ServerLevel level, BoomConfig.Data config) {
 		// Remember the culprit so the death message can name it.
 		EXPLODED.put(entity, Boolean.TRUE);
 		Level.ExplosionInteraction interaction = config.breakBlocks
 				? Level.ExplosionInteraction.MOB
 				: Level.ExplosionInteraction.NONE;
 		level.explode(entity, entity.getX(), entity.getY(), entity.getZ(), config.explosionPower, interaction);
-		entity.discard();
-		return true;
+
+		if (entity.isRemoved() || isDying(entity)) {
+			return;
+		}
+
+		DamageSource source = Explosion.getDefaultDamageSource(level, entity);
+		LivingEntity living = entity instanceof LivingEntity livingEntity ? livingEntity : null;
+		if (living != null && living.isInvulnerableTo(level, source)) {
+			// Cannot be affected by damage at all: behave like a non-damageable entity.
+			entity.discard();
+			return;
+		}
+
+		// Vanilla ExplosionDamageCalculator#getEntityDamageAmount at distance 0
+		// with full exposure: ((1 + 1) / 2) * 7 * (2 * radius) + 1.
+		float centerDamage = 14.0F * config.explosionPower + 1.0F;
+		float healthBefore = living != null ? living.getHealth() : 0.0F;
+		float absorptionBefore = living != null ? living.getAbsorptionAmount() : 0.0F;
+		boolean wasInCooldown = living != null && living.damageCooldownTime > 10;
+		boolean hurt = entity.hurtServer(level, source, centerDamage);
+
+		if (entity.isRemoved() || isDying(entity)) {
+			// Died or was removed by the damage: let vanilla handle death, loot and removal.
+			return;
+		}
+
+		boolean progressed = living != null
+				? hurt && (living.getHealth() != healthBefore || living.getAbsorptionAmount() != absorptionBefore)
+				: hurt;
+		if (!progressed && living != null && (wasInCooldown || living.damageCooldownTime > 10)) {
+			// Rejected by the vanilla hurt cooldown rather than immune; keep it alive
+			// so it can still be damaged by a later explosion.
+			return;
+		}
+
+		if (!progressed) {
+			// Ignores damage (arrows, projectiles, fully immune entities, ...):
+			// discard directly to avoid an infinite self-explosion loop.
+			entity.discard();
+		}
 	}
 
 	public static boolean canTrigger(Player player, BoomConfig.Data config) {
@@ -94,6 +148,47 @@ public final class BoomLogic {
 		}
 
 		return config.triggerOnCreative || !player.isCreative();
+	}
+
+	/** Whether boom is allowed to prime this entity under the given config. */
+	public static boolean canAffect(Entity entity, BoomConfig.Data config) {
+		if (entity instanceof Player || entity instanceof EnderDragonPart) {
+			return false;
+		}
+
+		if (entity instanceof ItemEntity && !config.explodeDroppedItems) {
+			return false;
+		}
+
+		return !isDying(entity);
+	}
+
+	/** Whether the entity is already dead/dying and must not be primed again. */
+	public static boolean isDying(Entity entity) {
+		if (entity instanceof LivingEntity living && living.isDeadOrDying()) {
+			return true;
+		}
+
+		if (entity instanceof EnderDragon dragon) {
+			DragonPhaseInstance phase = dragon.getPhaseManager().getCurrentPhase();
+			return phase != null && phase.getPhase().getId() == EnderDragonPhase.DYING.getId();
+		}
+
+		return false;
+	}
+
+	/** Removes fuse state that is no longer valid after the config changed. */
+	public static void reconcileConfig() {
+		BoomConfig.Data config = BoomConfig.get();
+		if (!config.enabled) {
+			clear();
+			return;
+		}
+
+		FUSE.entrySet().removeIf(entry -> {
+			Entity entity = entry.getKey();
+			return entity == null || !canAffect(entity, config);
+		});
 	}
 
 	/** Current fuse of an entity, or 0 when it is not primed. */

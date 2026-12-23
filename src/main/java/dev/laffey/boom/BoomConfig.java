@@ -73,5 +73,7 @@ public final class BoomConfig {
 		public boolean breakBlocks = true;
 		/** Whether creative-mode players trigger entities as well. */
 		public boolean triggerOnCreative = false;
+		/** Whether dropped item entities also prime and explode. */
+		public boolean explodeDroppedItems = false;
 	}
 }

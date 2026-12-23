@@ -12,7 +12,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Hooks the server entity tick instead of {@code Entity#tick()} so entities
  * whose own tick does not call {@code super.tick()} are covered as well.
  * The injection runs after the entity finished its own tick, so an entity
- * that is discarded by the explosion is never ticked again.
+ * that is removed by the explosion is never ticked again; entities that
+ * survive the self-damage keep ticking and may be primed again after the fuse
+ * resets.
  */
 @Mixin(ServerLevel.class)
 public abstract class ServerLevelMixin {
