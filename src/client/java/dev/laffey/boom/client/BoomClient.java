@@ -9,18 +9,18 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
 
 import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
  * Client-side mirror of the server fuse logic plus the per-render-state white
- * flash information used by the rendering mixins.
+ * flash and swelling information used by the rendering mixins.
  *
  * <p>No custom packets are used: every client recomputes the fuse locally from
  * the entities and players of its own {@link ClientLevel}, following exactly
@@ -28,7 +28,9 @@ import java.util.WeakHashMap;
  */
 public final class BoomClient implements ClientModInitializer {
 	private static final Map<Entity, Integer> FUSES = new WeakHashMap<>();
+	private static final Map<Entity, Integer> PREV_FUSES = new WeakHashMap<>();
 	private static final Map<EntityRenderState, Float> STATE_FLASH = new WeakHashMap<>();
+	private static final Map<EntityRenderState, Float> STATE_SWELL = new WeakHashMap<>();
 	private static ClientLevel trackedLevel;
 
 	@Override
@@ -46,15 +48,13 @@ public final class BoomClient implements ClientModInitializer {
 
 		BoomConfig.Data config = BoomConfig.get();
 		if (!config.enabled) {
-			if (!FUSES.isEmpty()) {
-				FUSES.clear();
-			}
+			clear();
 			return;
 		}
 
 		for (Entity entity : level.entitiesForRendering()) {
-			if (entity instanceof Player || entity.isRemoved()) {
-				FUSES.remove(entity);
+			if (entity.isRemoved() || !BoomLogic.canAffect(entity, config)) {
+				removeFuse(entity);
 				continue;
 			}
 
@@ -73,24 +73,38 @@ public final class BoomClient implements ClientModInitializer {
 			}
 
 			int fuse = FUSES.getOrDefault(entity, 0);
+			int next = fuse;
 			if (found && nearest <= config.triggerDistance) {
-				fuse++;
-			} else if (fuse > 0) {
-				fuse--;
+				next = fuse + 1;
+				if (next >= config.fuseTicks) {
+					// Mirrors the server: the fuse ends and resets on this tick.
+					removeFuse(entity);
+					continue;
+				}
+			} else if (next > 0) {
+				next--;
 			}
 
-			if (fuse <= 0) {
-				FUSES.remove(entity);
+			if (next <= 0) {
+				removeFuse(entity);
 			} else {
-				FUSES.put(entity, fuse);
+				PREV_FUSES.put(entity, fuse);
+				FUSES.put(entity, next);
 			}
 		}
+	}
+
+	private static void removeFuse(Entity entity) {
+		FUSES.remove(entity);
+		PREV_FUSES.remove(entity);
 	}
 
 	/** Drops all local fuse and render-state data, e.g. on world change. */
 	public static void clear() {
 		FUSES.clear();
+		PREV_FUSES.clear();
 		STATE_FLASH.clear();
+		STATE_SWELL.clear();
 	}
 
 	public static int fuse(Entity entity) {
@@ -112,6 +126,44 @@ public final class BoomClient implements ClientModInitializer {
 		return clamp01(progress * (blink ? 1.0F : 0.45F));
 	}
 
+	/** Smooth swelling progress in [0, 1] for an armed entity. */
+	public static float swell(Entity entity, float partialTick) {
+		BoomConfig.Data config = BoomConfig.get();
+		if (config.fuseTicks <= 0) {
+			return 0.0F;
+		}
+
+		int fuse = FUSES.getOrDefault(entity, 0);
+		if (fuse <= 0) {
+			return 0.0F;
+		}
+
+		int previous = PREV_FUSES.getOrDefault(entity, fuse);
+		float interpolated = Mth.lerp(partialTick, (float) previous, (float) fuse);
+		return clamp01(interpolated / config.fuseTicks);
+	}
+
+	/**
+	 * Horizontal swelling scale using the vanilla creeper formula
+	 * ({@code CreeperRenderer#scale}).
+	 */
+	public static float swellScaleXZ(float swelling) {
+		float wobble = 1.0F + Mth.sin(swelling * 100.0F) * swelling * 0.01F;
+		float eased = clamp01(swelling);
+		eased *= eased;
+		eased *= eased;
+		return (1.0F + eased * 0.4F) * wobble;
+	}
+
+	/** Vertical swelling scale using the vanilla creeper formula. */
+	public static float swellScaleY(float swelling) {
+		float wobble = 1.0F + Mth.sin(swelling * 100.0F) * swelling * 0.01F;
+		float eased = clamp01(swelling);
+		eased *= eased;
+		eased *= eased;
+		return (1.0F + eased * 0.1F) / wobble;
+	}
+
 	public static float flashForState(EntityRenderState state) {
 		Float flash = STATE_FLASH.get(state);
 		return flash == null ? 0.0F : flash;
@@ -125,9 +177,24 @@ public final class BoomClient implements ClientModInitializer {
 		}
 	}
 
+	public static float swellForState(EntityRenderState state) {
+		Float swell = STATE_SWELL.get(state);
+		return swell == null ? 0.0F : swell;
+	}
+
+	public static void setSwell(EntityRenderState state, float swell) {
+		if (swell > 0.0F) {
+			STATE_SWELL.put(state, swell);
+		} else {
+			STATE_SWELL.remove(state);
+		}
+	}
+
 	/**
 	 * Flash for entities that render no geometry at all (particle-only entities
 	 * such as the area effect cloud): white puffs inside the entity bounds.
+	 * Particle-only entities keep the original flash-only effect without
+	 * swelling.
 	 */
 	public static void spawnFlashParticles(EntityRenderState state) {
 		float flash = flashForState(state);
