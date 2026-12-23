@@ -2,12 +2,14 @@ package dev.laffey.boom.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.MovingBlockRenderState;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.gizmos.DrawableGizmoPrimitives;
@@ -28,6 +30,7 @@ import org.joml.Quaternionf;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * Wraps a {@link SubmitNodeCollector} and forces the vanilla "white overlay"
@@ -120,14 +123,34 @@ public final class BoomOverlayCollector implements SubmitNodeCollector {
 
 	@Override
 	public void submitBlockModel(PoseStack poseStack, RenderType renderType, List<BlockStateModelPart> parts,
-			int[] lightmap, int light, int overlay, int color) {
+			int[] lightmap, int light, int overlay, int outlineColor) {
 		geometry = true;
-		delegate.submitBlockModel(poseStack, renderType, parts, lightmap, light, this.overlay, color);
+		delegate.submitBlockModel(poseStack, renderType, parts, lightmap, light, this.overlay, outlineColor);
+	}
+
+	/**
+	 * Fabric Renderer API overload used by {@code BlockModelRenderState} for
+	 * Indigo meshes (e.g. item frames). Without this override the interface's
+	 * default implementation drops the mesh and the geometry disappears.
+	 */
+	@Override
+	public void submitBlockModel(PoseStack poseStack, Function<ChunkSectionLayer, RenderType> renderTypeFunction,
+			boolean hasTranslucency, List<BlockStateModelPart> parts, Mesh mesh, int[] tintLayers, int light,
+			int overlay, int outlineColor) {
+		geometry = true;
+		delegate.submitBlockModel(poseStack, renderTypeFunction, hasTranslucency, parts, mesh,
+				tintLayers, light, this.overlay, outlineColor);
 	}
 
 	@Override
 	public void submitBreakingBlockModel(PoseStack poseStack, List<BlockStateModelPart> parts, int light, boolean progress) {
 		delegate.submitBreakingBlockModel(poseStack, parts, light, progress);
+	}
+
+	@Override
+	public void submitBreakingBlockModel(PoseStack poseStack, List<BlockStateModelPart> parts, Mesh mesh,
+			int light, boolean progress) {
+		delegate.submitBreakingBlockModel(poseStack, parts, mesh, light, progress);
 	}
 
 	@Override
@@ -137,10 +160,19 @@ public final class BoomOverlayCollector implements SubmitNodeCollector {
 	}
 
 	@Override
-	public void submitItem(PoseStack poseStack, ItemDisplayContext displayContext, int light, int overlay, int seed,
-			int[] tintColors, ItemQuads quads, ItemStackRenderState.FoilType foilType) {
+	public void submitItem(PoseStack poseStack, ItemDisplayContext displayContext, int light, int overlay,
+			int outlineColor, int[] tintColors, ItemQuads quads, ItemStackRenderState.FoilType foilType) {
 		geometry = true;
-		delegate.submitItem(poseStack, displayContext, light, this.overlay, seed, tintColors, quads, foilType);
+		delegate.submitItem(poseStack, displayContext, light, this.overlay, outlineColor, tintColors, quads, foilType);
+	}
+
+	@Override
+	public void submitItem(PoseStack poseStack, ItemDisplayContext displayContext, int light, int overlay,
+			int outlineColor, int[] tintColors, ItemQuads quads, Mesh mesh,
+			ItemStackRenderState.FoilType foilType) {
+		geometry = true;
+		delegate.submitItem(poseStack, displayContext, light, this.overlay, outlineColor, tintColors,
+				quads, mesh, foilType);
 	}
 
 	@Override
