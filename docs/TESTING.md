@@ -34,7 +34,7 @@ cd /home/laffey/Projects/boom
 JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew runGameTest --console=plain
 ```
 
-- 运行目录：`build/run/gameTest`（每次运行前由 Loom 清空，因此 `config/boom.json` 始终为默认配置，其中 `explodeDroppedItems = false`）。
+- 运行目录：`build/run/gameTest`（每次运行前由 Loom 清空，因此 `config/boom.json` 始终为默认配置）。
 - 依赖：`fabric-gametest-api-v1:4.0.53+24b2efa972`（该模块不在 fabric-api 聚合 jar 内，已在 `build.gradle` 的 `gametestImplementation` 显式声明，版本与缓存中的 26.4 模块匹配）。
 - 测试用例（位于 `src/gametest/java/dev/laffey/boom/gametest/BoomGameTests.java`）：
   1. `boom-gametest:boom_game_tests_nearby_survival_player_triggers_explosion`：生成一只无自由意志的羊（相对坐标 `(2, 1, 2)`），通过 `ServerPlayer` 子类 + `PlayerList.placeNewPlayer` 放置一名真实的生存模式模拟玩家（距离 1.0 格，注意原版 `GameTestHelper#makeMockServerPlayerInLevel()` 的 `gameMode()` 恒为 CREATIVE 且已过时，不能用于生存触发测试），断言实体在引信与死亡动画后因爆炸受伤正常死亡并被移除。
@@ -69,26 +69,27 @@ timeout 120 env JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew runServer --con
    - 开发环境：`./gradlew runClient` 启动客户端（单人世界或连接 `runServer`）；或者将 `build/libs/boom-1.1.0.jar` 与 Fabric API 0.169.3+26.4 放入正式客户端/服务端 `mods` 目录。
    - 进入一个生存/冒险模式世界（创造模式默认不触发，可先用 `/boom set triggerOnCreative true` 验证）。
 2. **基础触发与闪烁/膨胀**
-   - 靠近一只动物（猪/羊/牛）到 3 格以内：应听到一次苦力怕点燃音效；实体出现每 3 tick 明暗闪烁的白色覆盖层和脉冲白色轮廓，同时像苦力怕一样从脚底开始平滑膨胀（引信结束时最大，约水平 1.4 倍、垂直 1.1 倍，带轻微脉动）；约 30 tick（1.5 秒）后在原地爆炸。生物应正常受伤死亡并掉落战利品（例如羊掉羊毛/羊肉），约 20 tick 死亡动画后移除，而不是瞬间消失。
-   - 掉落物：默认配置下靠近地上的掉落物，应**不点燃、不闪烁、不膨胀、不发声、不爆炸**；执行 `/boom set explodeDroppedItems true` 后再次靠近，掉落物应闪烁、膨胀并在引信结束后消失（走直接删除）。再设回 `false`，掉落物应恢复完全忽略，且正在点燃的掉落物引信立即清理。
+   - 靠近一只动物（猪/羊/牛）到 3 格以内：应听到一次苦力怕点燃音效；实体出现每 3 tick 明暗闪烁的白色覆盖层和脉冲白色轮廓，同时像苦力怕一样从脚底开始平滑膨胀（引信结束时最大，约水平 1.4 倍、垂直 1.1 倍，带轻微脉动）；约 30 tick（1.5 秒）后在原地爆炸。生物应正常受伤死亡并掉落战利品（例如羊掉落羊毛/羊肉），经历约 20 tick 死亡动画后移除。
+   - 掉落物：默认配置下靠近地上的掉落物，应不点燃、不闪烁、不膨胀、不发声、不爆炸；执行 `/boom set explodeDroppedItems true` 后再次靠近，掉落物应闪烁、膨胀并在引信结束后爆炸消失（普通掉落物受爆炸伤害销毁，免疫爆炸伤害的掉落物则直接移除）；再设回 `false` 后恢复忽略，且正在点燃的掉落物引信立即清理。
    - 盔甲架、矿车、船等：白色闪烁与膨胀应贴合其模型/物品贴图，并带脉冲白色轮廓；矿车/船等应通过受伤销毁并正常掉落自身物品，盔甲架按原版爆炸破坏逻辑移除并掉落装备。
-   - 箭等弹射物：引信结束时应直接消失（`DISCARDED`），但不会进入无限自爆；区域效果云等纯粒子实体维持原有包围范围内的白色粒子闪烁，不做膨胀渲染。
-   - 末影龙：多次自爆会逐步扣血，致死时进入原版死亡动画（约 200 tick）并正常触发 Boss 结算/传送门/龙蛋，不再被直接删除；死亡动画期间不会继续点燃或爆炸。
+   - 箭等弹射物：引信结束时应直接移除（`DISCARDED`），不会进入无限自爆；区域效果云等纯粒子实体表现为包围范围内的白色粒子闪烁，不做膨胀渲染。
+   - 末影龙：多次自爆会逐步扣血，致死时正常进入原版死亡动画（约 200 tick）并触发 Boss 结算、传送门与龙蛋；死亡动画期间不会再次点燃或爆炸。
 3. **引信衰减**
    - 在引信未结束时迅速远离到 `triggerDistance` 之外（但仍在 `cancelDistance` 内）：实体停止变亮并逐渐恢复，膨胀也应平滑收缩；当距离回到触发距离内时会重新从 0 开始累积；引信降到 0 后不再播放点燃音效（下次重新点燃才播放一次）。
 4. **不触发的情况**
    - 旁观者靠近实体：不触发。
    - 创造模式玩家靠近（默认配置）：不触发。
    - 玩家自身：永远不会被点燃或闪烁。
-   - 默认配置下的掉落物：完全不触发；`/boom off` 后任何实体都不再点燃；之前已点燃实体的服务端引信被清空。`/boom on` 恢复。
+   - 默认配置下的掉落物：不触发。
+   - `/boom off` 后靠近实体：不再点燃，且已点燃实体的服务端引信被清空；`/boom on` 恢复。
 5. **命令测试**
-   - `/boom status` 查看当前配置（应包含 `explodeDroppedItems=false`）。
+   - `/boom status` 查看当前配置（含 `explodeDroppedItems` 等全部配置项）。
    - `/boom set triggerDistance 6`、`/boom set fuseTicks 60`、`/boom set cancelDistance 10`、`/boom set explosionPower 4`、`/boom set breakBlocks false`、`/boom set triggerOnCreative true`、`/boom set explodeDroppedItems true` 分别验证反馈与行为变化。
    - 非法值应由参数解析/清洗规则拒绝或修正（例如 `triggerDistance < 0.5` 无法设置；提高 `triggerDistance` 时 `cancelDistance` 自动至少为 `triggerDistance + 1`）。
    - 手动编辑 `config/boom.json` 后执行 `/boom reload`，再 `/boom status` 确认新值；文件会被清洗并写回；若重载后关闭了 `enabled` 或 `explodeDroppedItems`，正在点燃的对应实体引信应被清理。
 6. **单人与专用服务器配置差异（已知限制）**
    - 单人世界中命令修改的配置由客户端/集成服务端共享，闪烁与膨胀立即跟随。
-   - 专用服务器上命令只改服务端配置；客户端白闪与膨胀依赖客户端本地 `config/boom.json`，需要同步修改客户端配置文件后重启客户端（或保证两端配置文件一致），`explodeDroppedItems` 也需两端一致。
+   - 专用服务器上命令只改服务端配置；客户端白闪与膨胀依赖客户端本地 `config/boom.json`，需要同步修改客户端配置文件后重启客户端，确保两端配置一致（包括 `explodeDroppedItems`）。
 7. **死亡提示**
    - 让一只生物（例如 `/summon minecraft:pig ~2 ~ ~2 {NoAI:1b}`）在你身边引爆并炸死你：死亡提示应显示“<玩家> 被 <猪> 炸死了”（英文客户端为“<player> was blown up by <Pig>”），与被苦力怕炸死的措辞一致。
    - 开启 `explodeDroppedItems` 后，掉落物同样应点名来源；盔甲架、矿车、船等其他实体同样应点名来源（原版这些实体只会显示“爆炸了”）。
