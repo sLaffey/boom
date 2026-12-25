@@ -1,5 +1,7 @@
 package dev.laffey.boom;
 
+import dev.laffey.boom.network.BoomSync;
+import dev.laffey.boom.network.ConfigSyncPayload;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
@@ -12,6 +14,8 @@ public class Boom implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		BoomConfig.load();
+		ConfigSyncPayload.register();
+		BoomSync.register();
 		BoomCommand.register();
 		LOGGER.info("Boom initialized");
 	}

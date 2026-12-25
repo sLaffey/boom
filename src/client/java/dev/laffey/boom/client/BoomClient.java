@@ -3,9 +3,12 @@ package dev.laffey.boom.client;
 import dev.laffey.boom.Boom;
 import dev.laffey.boom.BoomConfig;
 import dev.laffey.boom.BoomLogic;
+import dev.laffey.boom.network.ConfigSyncPayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -22,9 +25,12 @@ import java.util.WeakHashMap;
  * Client-side mirror of the server fuse logic plus the per-render-state white
  * flash and swelling information used by the rendering mixins.
  *
- * <p>No custom packets are used: every client recomputes the fuse locally from
+ * <p>The server is authoritative for the configuration: it pushes a
+ * {@link ConfigSyncPayload} on join and after every config change. The client
+ * only renders with that synced snapshot and recomputes the fuse locally from
  * the entities and players of its own {@link ClientLevel}, following exactly
- * the same rules as {@link BoomLogic}.</p>
+ * the same rules as {@link BoomLogic}. When no snapshot has been received (for
+ * example a server without the mod) no visual effect is shown.</p>
  */
 public final class BoomClient implements ClientModInitializer {
 	private static final Map<Entity, Integer> FUSES = new WeakHashMap<>();
@@ -32,12 +38,25 @@ public final class BoomClient implements ClientModInitializer {
 	private static final Map<EntityRenderState, Float> STATE_FLASH = new WeakHashMap<>();
 	private static final Map<EntityRenderState, Float> STATE_SWELL = new WeakHashMap<>();
 	private static ClientLevel trackedLevel;
+	private static volatile BoomConfig.Data syncedConfig;
 
 	@Override
 	public void onInitializeClient() {
 		ClientTickEvents.END_LEVEL_TICK.register(BoomClient::tickLevel);
 		ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> clear());
+		ClientPlayNetworking.registerGlobalReceiver(ConfigSyncPayload.TYPE, (payload, ctx) -> applySyncedConfig(payload));
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+			syncedConfig = null;
+			clear();
+		});
 		Boom.LOGGER.info("Boom client initialized");
+	}
+
+	private static void applySyncedConfig(ConfigSyncPayload payload) {
+		BoomConfig.Data data = payload.toData();
+		BoomConfig.sanitize(data);
+		syncedConfig = data;
+		clear();
 	}
 
 	private static void tickLevel(ClientLevel level) {
@@ -46,8 +65,8 @@ public final class BoomClient implements ClientModInitializer {
 			trackedLevel = level;
 		}
 
-		BoomConfig.Data config = BoomConfig.get();
-		if (!config.enabled) {
+		BoomConfig.Data config = syncedConfig;
+		if (config == null || !config.enabled) {
 			clear();
 			return;
 		}
@@ -116,8 +135,8 @@ public final class BoomClient implements ClientModInitializer {
 	 * three ticks and the overlay intensifies as the fuse runs out.
 	 */
 	public static float flashOverlay(int fuse, int ageTicks) {
-		BoomConfig.Data config = BoomConfig.get();
-		if (fuse <= 0 || config.fuseTicks <= 0) {
+		BoomConfig.Data config = syncedConfig;
+		if (config == null || fuse <= 0 || config.fuseTicks <= 0) {
 			return 0.0F;
 		}
 
@@ -128,8 +147,8 @@ public final class BoomClient implements ClientModInitializer {
 
 	/** Smooth swelling progress in [0, 1] for an armed entity. */
 	public static float swell(Entity entity, float partialTick) {
-		BoomConfig.Data config = BoomConfig.get();
-		if (config.fuseTicks <= 0) {
+		BoomConfig.Data config = syncedConfig;
+		if (config == null || config.fuseTicks <= 0) {
 			return 0.0F;
 		}
 

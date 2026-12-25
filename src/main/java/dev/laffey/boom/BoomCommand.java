@@ -2,6 +2,7 @@ package dev.laffey.boom;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
+import dev.laffey.boom.network.BoomSync;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
@@ -74,6 +75,7 @@ public final class BoomCommand {
 
 	private static int setEnabled(CommandContext<CommandSourceStack> context) {
 		BoomConfig.update(config -> config.enabled = true);
+		BoomSync.broadcast(context.getSource().getServer());
 		context.getSource().sendSuccess(() -> Component.literal("boom 已启用"), true);
 		return 1;
 	}
@@ -81,6 +83,7 @@ public final class BoomCommand {
 	private static int setDisabled(CommandContext<CommandSourceStack> context) {
 		BoomConfig.update(config -> config.enabled = false);
 		BoomLogic.clear();
+		BoomSync.broadcast(context.getSource().getServer());
 		context.getSource().sendSuccess(() -> Component.literal("boom 已禁用"), true);
 		return 1;
 	}
@@ -103,6 +106,7 @@ public final class BoomCommand {
 	private static int reload(CommandContext<CommandSourceStack> context) {
 		boolean ok = BoomConfig.load();
 		BoomLogic.reconcileConfig();
+		BoomSync.broadcast(context.getSource().getServer());
 		if (ok) {
 			context.getSource().sendSuccess(() -> Component.literal("boom 配置已重新加载"), true);
 			return 1;
@@ -114,6 +118,7 @@ public final class BoomCommand {
 	private static int setTriggerDistance(CommandContext<CommandSourceStack> context) {
 		double value = DoubleArgument.getDouble(context, "value");
 		BoomConfig.update(config -> config.triggerDistance = value);
+		BoomSync.broadcast(context.getSource().getServer());
 		BoomConfig.Data config = BoomConfig.get();
 		context.getSource().sendSuccess(() -> Component.literal("boom.triggerDistance 已设置为 " + config.triggerDistance
 				+ " (cancelDistance=" + config.cancelDistance + ")"), true);
@@ -123,6 +128,7 @@ public final class BoomCommand {
 	private static int setCancelDistance(CommandContext<CommandSourceStack> context) {
 		double value = DoubleArgument.getDouble(context, "value");
 		BoomConfig.update(config -> config.cancelDistance = value);
+		BoomSync.broadcast(context.getSource().getServer());
 		BoomConfig.Data config = BoomConfig.get();
 		context.getSource().sendSuccess(() -> Component.literal("boom.cancelDistance 已设置为 " + config.cancelDistance), true);
 		return 1;
@@ -131,6 +137,7 @@ public final class BoomCommand {
 	private static int setFuseTicks(CommandContext<CommandSourceStack> context) {
 		int value = IntegerArgument.getInteger(context, "value");
 		BoomConfig.update(config -> config.fuseTicks = value);
+		BoomSync.broadcast(context.getSource().getServer());
 		BoomConfig.Data config = BoomConfig.get();
 		context.getSource().sendSuccess(() -> Component.literal("boom.fuseTicks 已设置为 " + config.fuseTicks), true);
 		return 1;
@@ -139,6 +146,7 @@ public final class BoomCommand {
 	private static int setExplosionPower(CommandContext<CommandSourceStack> context) {
 		float value = FloatArgument.getFloat(context, "value");
 		BoomConfig.update(config -> config.explosionPower = value);
+		BoomSync.broadcast(context.getSource().getServer());
 		BoomConfig.Data config = BoomConfig.get();
 		context.getSource().sendSuccess(() -> Component.literal("boom.explosionPower 已设置为 " + config.explosionPower), true);
 		return 1;
@@ -147,6 +155,7 @@ public final class BoomCommand {
 	private static int setBreakBlocks(CommandContext<CommandSourceStack> context) {
 		boolean value = BooleanArgument.getBool(context, "value");
 		BoomConfig.update(config -> config.breakBlocks = value);
+		BoomSync.broadcast(context.getSource().getServer());
 		BoomConfig.Data config = BoomConfig.get();
 		context.getSource().sendSuccess(() -> Component.literal("boom.breakBlocks 已设置为 " + config.breakBlocks), true);
 		return 1;
@@ -155,6 +164,7 @@ public final class BoomCommand {
 	private static int setTriggerOnCreative(CommandContext<CommandSourceStack> context) {
 		boolean value = BooleanArgument.getBool(context, "value");
 		BoomConfig.update(config -> config.triggerOnCreative = value);
+		BoomSync.broadcast(context.getSource().getServer());
 		BoomConfig.Data config = BoomConfig.get();
 		context.getSource().sendSuccess(() -> Component.literal("boom.triggerOnCreative 已设置为 " + config.triggerOnCreative), true);
 		return 1;
@@ -165,6 +175,7 @@ public final class BoomCommand {
 		BoomConfig.update(config -> config.explodeDroppedItems = value);
 		BoomConfig.Data config = BoomConfig.get();
 		BoomLogic.reconcileConfig();
+		BoomSync.broadcast(context.getSource().getServer());
 		context.getSource().sendSuccess(() -> Component.literal("boom.explodeDroppedItems 已设置为 " + config.explodeDroppedItems), true);
 		return 1;
 	}
@@ -174,6 +185,7 @@ public final class BoomCommand {
 		BoomConfig.update(config -> config.explodePlayers = value);
 		BoomConfig.Data config = BoomConfig.get();
 		BoomLogic.reconcileConfig();
+		BoomSync.broadcast(context.getSource().getServer());
 		context.getSource().sendSuccess(() -> Component.literal("boom.explodePlayers 已设置为 " + config.explodePlayers), true);
 		return 1;
 	}

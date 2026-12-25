@@ -3,7 +3,7 @@
 	"id": "boom",
 	"version": "${version}",
 	"name": "Boom",
-	"description": "Every entity except players becomes a creeper: it flashes, swells, hisses and explodes when a player gets close. Dropped items are ignored by default unless explodeDroppedItems is enabled, and players only explode each other when explodePlayers is enabled.",
+	"description": "Every entity except players becomes a creeper: it flashes, swells, hisses and explodes when a player gets close. Dropped items are ignored by default unless explodeDroppedItems is enabled, and players only explode each other when explodePlayers is enabled. The server is authoritative for the config and syncs it to modded clients.",
 	"authors": [
 		"sLaffey"
 	],
