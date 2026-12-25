@@ -9,7 +9,6 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -45,7 +44,7 @@ public abstract class EntityRenderDispatcherMixin {
 		}
 
 		int fuse = BoomClient.fuse(entity);
-		if (fuse > 0 && !(entity instanceof Player)) {
+		if (fuse > 0) {
 			float overlay = BoomClient.flashOverlay(fuse, entity.tickCount);
 			BoomClient.setFlash(state, overlay);
 			BoomClient.setSwell(state, BoomClient.swell(entity, partialTick));

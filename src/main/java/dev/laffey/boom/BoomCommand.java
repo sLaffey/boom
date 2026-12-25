@@ -66,7 +66,10 @@ public final class BoomCommand {
 										.executes(BoomCommand::setTriggerOnCreative)))
 						.then(Commands.literal("explodeDroppedItems")
 								.then(Commands.argument("value", BooleanArgument.bool())
-										.executes(BoomCommand::setExplodeDroppedItems)))));
+										.executes(BoomCommand::setExplodeDroppedItems)))
+						.then(Commands.literal("explodePlayers")
+								.then(Commands.argument("value", BooleanArgument.bool())
+										.executes(BoomCommand::setExplodePlayers)))));
 	}
 
 	private static int setEnabled(CommandContext<CommandSourceStack> context) {
@@ -95,7 +98,8 @@ public final class BoomCommand {
 				+ " | explosionPower=" + config.explosionPower
 				+ " | breakBlocks=" + config.breakBlocks
 				+ " | triggerOnCreative=" + config.triggerOnCreative
-				+ " | explodeDroppedItems=" + config.explodeDroppedItems;
+				+ " | explodeDroppedItems=" + config.explodeDroppedItems
+				+ " | explodePlayers=" + config.explodePlayers;
 		context.getSource().sendSuccess(() -> Component.literal(message), false);
 		return 1;
 	}
@@ -176,6 +180,17 @@ public final class BoomCommand {
 		BoomConfig.save();
 		BoomLogic.reconcileConfig();
 		context.getSource().sendSuccess(() -> Component.literal("boom.explodeDroppedItems 已设置为 " + config.explodeDroppedItems), true);
+		return 1;
+	}
+
+	private static int setExplodePlayers(CommandContext<CommandSourceStack> context) {
+		boolean value = BooleanArgument.getBool(context, "value");
+		BoomConfig.Data config = BoomConfig.get();
+		config.explodePlayers = value;
+		BoomConfig.sanitize(config);
+		BoomConfig.save();
+		BoomLogic.reconcileConfig();
+		context.getSource().sendSuccess(() -> Component.literal("boom.explodePlayers 已设置为 " + config.explodePlayers), true);
 		return 1;
 	}
 }

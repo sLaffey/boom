@@ -36,7 +36,7 @@ public abstract class DamageSourceMixin {
 		}
 
 		Entity killer = source.getEntity() != null ? source.getEntity() : source.getDirectEntity();
-		if (killer == null || killer instanceof Player || !BoomLogic.isBoomExplosion(killer)) {
+		if (killer == null || !BoomLogic.isBoomExplosion(killer)) {
 			return;
 		}
 

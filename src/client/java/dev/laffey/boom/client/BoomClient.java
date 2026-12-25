@@ -61,7 +61,7 @@ public final class BoomClient implements ClientModInitializer {
 			float nearest = Float.MAX_VALUE;
 			boolean found = false;
 			for (AbstractClientPlayer player : level.players()) {
-				if (!BoomLogic.canTrigger(player, config)) {
+				if (player == entity || !BoomLogic.canTrigger(player, config)) {
 					continue;
 				}
 

@@ -57,7 +57,7 @@ public final class BoomLogic {
 		float nearest = Float.MAX_VALUE;
 		boolean found = false;
 		for (ServerPlayer player : serverLevel.players()) {
-			if (!canTrigger(player, config)) {
+			if (player == entity || !canTrigger(player, config)) {
 				continue;
 			}
 
@@ -109,6 +109,10 @@ public final class BoomLogic {
 		LivingEntity living = entity instanceof LivingEntity livingEntity ? livingEntity : null;
 		if (living != null && living.isInvulnerableTo(level, source)) {
 			// Cannot be affected by damage at all: behave like a non-damageable entity.
+			// Players are never discarded, they simply stay in the world.
+			if (entity instanceof Player) {
+				return;
+			}
 			entity.discard();
 			return;
 		}
@@ -138,6 +142,10 @@ public final class BoomLogic {
 		if (!progressed) {
 			// Ignores damage (arrows, projectiles, fully immune entities, ...):
 			// discard directly to avoid an infinite self-explosion loop.
+			// Players are never discarded either (e.g. their hurt cooldown rejected it).
+			if (entity instanceof Player) {
+				return;
+			}
 			entity.discard();
 		}
 	}
@@ -152,7 +160,11 @@ public final class BoomLogic {
 
 	/** Whether boom is allowed to prime this entity under the given config. */
 	public static boolean canAffect(Entity entity, BoomConfig.Data config) {
-		if (entity instanceof Player || entity instanceof EnderDragonPart) {
+		if (entity instanceof Player player) {
+			if (!config.explodePlayers || !canTrigger(player, config)) {
+				return false;
+			}
+		} else if (entity instanceof EnderDragonPart) {
 			return false;
 		}
 

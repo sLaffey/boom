@@ -75,5 +75,7 @@ public final class BoomConfig {
 		public boolean triggerOnCreative = false;
 		/** Whether dropped item entities also prime and explode. */
 		public boolean explodeDroppedItems = false;
+		/** Whether players prime and explode when they come close to each other. */
+		public boolean explodePlayers = false;
 	}
 }
