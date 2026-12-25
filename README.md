@@ -69,7 +69,7 @@
 ./gradlew runGameTest
 ```
 
-构建产物位于 `build/libs/boom-1.1.0.jar`。详细的环境配置、自动化测试与手动验证步骤见 [docs/TESTING.md](docs/TESTING.md)。
+构建产物位于 `build/libs/boom-1.2.0.jar`。详细的环境配置、自动化测试与手动验证步骤见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 许可证
 
