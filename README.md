@@ -74,3 +74,7 @@
 ## 许可证
 
 本项目基于 [MIT License](LICENSE) 开源。
+
+## AI 声明
+
+本项目使用 MiniMax M4 与 DeepSeek V4.1 Flash 1214 协作开发，感谢这些模型及其开发者的贡献。
